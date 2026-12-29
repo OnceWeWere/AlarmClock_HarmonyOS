@@ -7,6 +7,13 @@ struct ClockArea {
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   // 用来创建CanvasRenderingContext2D对象，通过在canvas中调用CanvasRenderingContext2D对象来绘制。
   private context: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
+  private dial: ImageBitmap = new ImageBitmap('resources/rawfile/Image/ic_clock_pan.png');
+  private hourHand: ImageBitmap = new ImageBitmap('resources/rawfile/Image/ic_hour_pointer.png');
+  private minuteHand: ImageBitmap = new ImageBitmap('resources/rawfile/Image/ic_minute_pointer.png');
+  private secondHand: ImageBitmap = new ImageBitmap('resources/rawfile/Image/ic_second_pointer.png');
+  private drawTimer: number = -1;
+  private canvasReady: boolean = false;
+  private canvasVisible: boolean = true;
   @State windowWidth: number = 0;
   @State windowHeight: number = 0;
   @State @Watch('canvasSize_Change') canvasSize: number = 0;
@@ -17,6 +24,15 @@ struct ClockArea {
     this.getWindowsSize()
   }
 
+  aboutToDisappear(): void {
+    this.canvasReady = false
+    this.stopDrawTask()
+    this.dial.close()
+    this.hourHand.close()
+    this.minuteHand.close()
+    this.secondHand.close()
+  }
+
   build() {
     if (this.canvasSize > 0) {
       Canvas(this.context) {
@@ -24,7 +40,20 @@ struct ClockArea {
       .width(this.canvasSize)
       .aspectRatio(1)
       .onReady(() => {
+        this.context.translate(this.canvasSize / 2, this.canvasSize / 2)
+        this.canvasReady = true
         this.StartDrawTask()
+      })
+      .onVisibleAreaChange([0], (isVisible: boolean) => {
+        if (this.canvasVisible === isVisible) {
+          return
+        }
+        this.canvasVisible = isVisible
+        if (isVisible) {
+          this.StartDrawTask()
+        } else {
+          this.stopDrawTask()
+        }
       })
     }
   }
@@ -52,11 +81,22 @@ struct ClockArea {
     console.log(`canvasSize:${this.canvasSize},clockRadius:${this.clockRadius}`)
   }
 
-  StartDrawTask() {
-    // 坐标点移动到画布中心
-    this.context.translate(this.canvasSize / 2, this.canvasSize / 2)
+  private stopDrawTask(): void {
+    if (this.drawTimer !== -1) {
+      clearInterval(this.drawTimer)
+      this.drawTimer = -1
+    }
+  }
+
+  StartDrawTask(): void {
+    if (!this.canvasReady || !this.canvasVisible) {
+      return
+    }
     this.DrawClockArea()
-    setInterval(() => {
+    if (this.drawTimer !== -1) {
+      return
+    }
+    this.drawTimer = setInterval(() => {
       this.DrawClockArea()
     }, 1000)
   }
@@ -66,42 +106,18 @@ struct ClockArea {
     // 以坐标为圆心，让图片展开
     this.context.beginPath()
     let imgWidth = this.clockRadius * 2
-    let ImgBitmap = new ImageBitmap('resources/rawfile/Image/ic_clock_pan.png')
-    this.context.drawImage(ImgBitmap, -this.clockRadius, -this.clockRadius, imgWidth, imgWidth)
+    this.context.drawImage(this.dial, -this.clockRadius, -this.clockRadius, imgWidth, imgWidth)
   }
 
   // 指针
-  DrawHourPointer(degree: number, pointerImg: string) {
+  DrawPointer(degree: number, pointerImg: ImageBitmap): void {
     this.context.save()
     let angle = (degree + 180) * Math.PI / 180
 
     this.context.rotate(angle)
     this.context.beginPath()
-    let ImgBitmap = new ImageBitmap(pointerImg)
     let imgWidth = 10
-    this.context.drawImage(ImgBitmap, -imgWidth / 2, -this.clockRadius, imgWidth, this.clockRadius * 2)
-    this.context.restore()
-  }
-
-  DrawMinutePointer(degree: number, pointerImg: string) {
-    this.context.save()
-    let angle = (degree + 180) * Math.PI / 180
-    this.context.rotate(angle)
-    this.context.beginPath()
-    let ImgBitmap = new ImageBitmap(pointerImg)
-    let imgWidth = 10
-    this.context.drawImage(ImgBitmap, -imgWidth / 2, -this.clockRadius, imgWidth, this.clockRadius * 2)
-    this.context.restore()
-  }
-
-  DrawSecondPointer(degree: number, pointerImg: string) {
-    this.context.save()
-    let angle = (degree + 180) * Math.PI / 180
-    this.context.rotate(angle)
-    this.context.beginPath()
-    let ImgBitmap = new ImageBitmap(pointerImg)
-    let imgWidth = 10
-    this.context.drawImage(ImgBitmap, -imgWidth / 2, -this.clockRadius, imgWidth, this.clockRadius * 2)
+    this.context.drawImage(pointerImg, -imgWidth / 2, -this.clockRadius, imgWidth, this.clockRadius * 2)
     this.context.restore()
   }
 
@@ -116,12 +132,9 @@ struct ClockArea {
     let seconds = date.getSeconds()
 
     this.DrawPan()
-    this.DrawHourPointer(30 * (hours >= 12 ? hours - 12 : hours) + 0.5 * minutes, // 每小时30度 ÷ 60分钟 = 0.5度/分钟
-      'resources/rawfile/Image/ic_hour_pointer.png')
-    this.DrawMinutePointer(6 * minutes,
-      'resources/rawfile/Image/ic_minute_pointer.png')
-    this.DrawSecondPointer(6 * seconds,
-      'resources/rawfile/Image/ic_second_pointer.png')
+    this.DrawPointer(30 * (hours >= 12 ? hours - 12 : hours) + 0.5 * minutes, this.hourHand)
+    this.DrawPointer(6 * minutes, this.minuteHand)
+    this.DrawPointer(6 * seconds, this.secondHand)
   }
 }
 
